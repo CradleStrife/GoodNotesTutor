@@ -1,0 +1,23 @@
+# 复制为 config.toml 后修改（setup.sh 会自动复制一份）。没写的项用默认值。
+
+[claude]
+model = "claude-opus-5-5"
+effort = "xhigh"              # low | medium | high | xhigh | max；xhigh = Claude Code 里的 "Extra"。嫌慢可改 high
+max_context_tokens = 80000    # 单个会话上下文到这个量就自动开新会话（带上已讲要点）
+max_turns_per_session = 16
+
+[speech]
+engine = "edge"               # edge = 微软神经网络语音（免费、需联网）；say = macOS 自带（离线）
+voice = "zh-CN-XiaoxiaoNeural"
+rate = "+8%"
+speak_chat_answers = false    # 打字追问的回答是否也朗读
+
+[pdf]
+scan_goodnotes = true         # 自动在 Mac 版 GoodNotes 的数据里找原始 PDF
+extra_roots = ["~/Downloads", "~/Documents", "~/Desktop"]   # 课件 PDF 所在位置；改成具体文件夹会更快更准
+neighbor_pages = 2            # 前后各带几页原文
+
+[ui]
+language = "zh"               # zh | en
+chat_on_top = true
+focus_on_popup = true         # 讲解开始时聊天框自动到前台并获得键盘焦点

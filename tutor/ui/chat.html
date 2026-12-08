@@ -1,0 +1,298 @@
+<!DOCTYPE html>
+<html lang="zh">
+<head>
+<meta charset="utf-8">
+<title>讲解助手</title>
+<style>
+  :root {
+    --bg: #f7f7f5; --panel: #ffffff; --text: #1d1d1f; --muted: #6e6e73; --line: #e5e5e5;
+    --accent: #c2410c; --accent-soft: #fff1e8; --user: #1d1d1f; --user-text: #fff; --ok: #16a34a; --bad: #9ca3af;
+    --side: #f1f4f9;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg: #161617; --panel: #1f1f21; --text: #f2f2f2; --muted: #9a9aa0; --line: #2e2e31;
+            --accent: #fb923c; --accent-soft: #2a1d14; --user: #f2f2f2; --user-text: #111; --side: #1b1d22; }
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text);
+    font: 14px/1.6 -apple-system, BlinkMacSystemFont, "PingFang SC", "Helvetica Neue", sans-serif; }
+  body { display: flex; }
+  .pane { flex: 1; min-width: 330px; display: flex; flex-direction: column; height: 100%; }
+  #sidePane { background: var(--side); border-left: 1px solid var(--line); }
+  #sidePane[hidden] { display: none; }
+  header { padding: 10px 14px 8px; border-bottom: 1px solid var(--line); background: var(--panel); }
+  .row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+  .pill { font-size: 12px; color: var(--muted); display: inline-flex; align-items: center; gap: 5px; }
+  .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--bad); display: inline-block; }
+  .dot.on { background: var(--ok); }
+  .sub { font-size: 12px; color: var(--muted); margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  #sub { margin: 8px 0 0; padding: 7px 10px; border-radius: 8px; background: var(--accent-soft);
+    font-size: 13px; min-height: 34px; display: flex; gap: 8px; align-items: center; }
+  #state { font-size: 11px; font-weight: 600; color: var(--accent); white-space: nowrap; }
+  .log { flex: 1; overflow-y: auto; padding: 12px 14px; display: flex; flex-direction: column; gap: 10px; }
+  .msg { max-width: 94%; padding: 8px 11px; border-radius: 12px; word-wrap: break-word; }
+  .msg.user { align-self: flex-end; background: var(--user); color: var(--user-text); border-bottom-right-radius: 4px; white-space: pre-wrap; }
+  .msg.assistant { align-self: flex-start; background: var(--panel); border: 1px solid var(--line); border-bottom-left-radius: 4px; }
+  .msg .label { font-size: 11px; color: var(--muted); margin-bottom: 3px; }
+  .msg .meta { font-size: 11px; color: var(--muted); margin-top: 6px; }
+  .msg .acts { display: flex; gap: 6px; margin-top: 6px; flex-wrap: wrap; }
+  .msg .acts button { font-size: 11.5px; padding: 2px 8px; }
+  .msg.info, .msg.error { align-self: center; font-size: 12px; color: var(--muted); background: none; padding: 2px 6px; text-align: center; }
+  .msg.error { color: #dc2626; }
+  .summary { display: inline-block; margin-top: 6px; font-size: 12px; color: var(--muted); border-left: 2px solid var(--accent); padding-left: 7px; }
+  .thinking { color: var(--muted); font-size: 12px; }
+  .thinking::after { content: "…"; animation: blink 1.2s infinite; }
+  @keyframes blink { 50% { opacity: .2; } }
+  pre { background: var(--bg); padding: 8px; border-radius: 6px; overflow-x: auto; font-size: 12px; }
+  code { font-family: "SF Mono", Menlo, monospace; font-size: 12.5px; }
+  .controls { display: flex; gap: 6px; padding: 8px 14px 0; flex-wrap: wrap; }
+  button { font: inherit; font-size: 12.5px; border: 1px solid var(--line); background: var(--panel); color: var(--text);
+    padding: 5px 10px; border-radius: 7px; cursor: pointer; }
+  button:hover { border-color: var(--muted); }
+  button.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+  .spacer { flex: 1; }
+  footer { padding: 8px 14px 12px; }
+  .input { display: flex; gap: 8px; align-items: flex-end; background: var(--panel); border: 1px solid var(--line);
+    border-radius: 10px; padding: 6px 6px 6px 10px; }
+  .input:focus-within { border-color: var(--accent); }
+  textarea { flex: 1; border: none; outline: none; resize: none; background: transparent; color: var(--text);
+    font: inherit; max-height: 140px; padding: 4px 0; }
+  .hint { font-size: 11px; color: var(--muted); margin-top: 5px; }
+  .quote { margin: 10px 14px 0; padding: 6px 10px; border-left: 3px solid var(--accent); background: var(--panel);
+    border-radius: 6px; font-size: 12.5px; color: var(--muted); max-height: 110px; overflow-y: auto; white-space: pre-wrap; }
+  .quote[hidden] { display: none; }
+  #selChip { position: fixed; z-index: 10; font-size: 12px; padding: 3px 9px; box-shadow: 0 2px 8px rgba(0,0,0,.18); }
+  #selChip[hidden] { display: none; }
+</style>
+</head>
+<body>
+<div class="pane" id="mainPane">
+  <header>
+    <div class="row">
+      <span class="pill"><span id="ipadDot" class="dot"></span><span id="ipadText">iPad 未连接</span></span>
+      <span class="pill">· <span id="indexText">索引中</span></span>
+    </div>
+    <div class="sub" id="session"></div>
+    <div class="sub" id="usage"></div>
+    <div id="sub"><span id="state">空闲</span><span id="subText"></span></div>
+  </header>
+  <div class="controls">
+    <button class="primary" onclick="api('explain')">讲解当前页</button>
+    <button onclick="api('toggle')" title="暂停 / 继续">⏯</button>
+    <button onclick="api('stop')" title="停止朗读">⏹</button>
+    <button onclick="openSide('')" title="开一个不影响主线的侧边对话">↗ 侧边提问</button>
+    <button onclick="api('new_session')" title="为当前课件开新会话（自动带上已讲要点）">新会话</button>
+    <span class="spacer"></span>
+    <button onclick="api('hide')">隐藏</button>
+    <button onclick="api('quit')">退出</button>
+  </div>
+  <main id="log" class="log"></main>
+  <footer>
+    <div class="input">
+      <textarea id="q" rows="1" placeholder="对这一页有什么问题，直接打字问…"></textarea>
+      <button class="primary" onclick="send()">发送</button>
+    </div>
+    <div class="hint">Enter 发送 · Shift+Enter 换行 · 选中回答里的文字可以「侧边提问」</div>
+  </footer>
+</div>
+
+<aside class="pane" id="sidePane" hidden>
+  <header>
+    <div class="row">
+      <b>侧边提问</b><span class="pill">从当前讲解分叉，不影响主线上下文</span>
+      <span class="spacer"></span>
+      <button onclick="openSide(sideQuote)" title="清空，开一个新的侧边对话">新侧聊</button>
+      <button onclick="closeSide()">✕</button>
+    </div>
+  </header>
+  <div id="sideQuoteBox" class="quote" hidden></div>
+  <div id="sideLog" class="log"></div>
+  <footer>
+    <div class="input">
+      <textarea id="sq" rows="1" placeholder="问一个旁支问题…"></textarea>
+      <button class="primary" onclick="sendSide()">发送</button>
+    </div>
+  </footer>
+</aside>
+
+<button id="selChip" class="primary" hidden>↗ 侧边提问</button>
+
+<script>
+const STATE_LABEL = { idle: "空闲", thinking: "思考中", speaking: "讲解中", paused: "已暂停" };
+const $ = (id) => document.getElementById(id);
+
+function api(name, ...args) {
+  if (window.pywebview && pywebview.api && pywebview.api[name]) return pywebview.api[name](...args);
+}
+function esc(s) { return s.replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c])); }
+
+function md(src) {
+  let summary = "";
+  const i = src.lastIndexOf("⟦要点⟧");
+  if (i >= 0) { summary = src.slice(i + 5).trim(); src = src.slice(0, i); }
+  let html = esc(src.trim());
+  html = html.replace(/```[\w-]*\n?([\s\S]*?)```/g, (_, c) => `<pre><code>${c}</code></pre>`);
+  html = html.replace(/`([^`\n]+)`/g, "<code>$1</code>");
+  html = html.replace(/\*\*([^*\n]+)\*\*/g, "<b>$1</b>");
+  html = html.replace(/^#{1,4}\s*(.+)$/gm, "<b>$1</b>");
+  html = html.replace(/^\s*[-•]\s+/gm, "• ");
+  html = html.replace(/\n/g, "<br>").replace(/<pre><code>([\s\S]*?)<\/code><\/pre>/g, (m, c) => `<pre><code>${c.replace(/<br>/g, "\n")}</code></pre>`);
+  if (summary) html += `<div class="summary">要点：${esc(summary)}</div>`;
+  return html;
+}
+
+function makePane(logEl) {
+  return { log: logEl, cur: null, curBody: null, curText: "", curId: null, curKind: null };
+}
+const panes = { main: makePane($("log")), side: makePane($("sideLog")) };
+
+function add(pane, cls, html) {
+  const log = pane.log;
+  const atBottom = log.scrollHeight - log.scrollTop - log.clientHeight < 60;
+  const el = document.createElement("div");
+  el.className = "msg " + cls;
+  el.innerHTML = html;
+  log.appendChild(el);
+  if (atBottom || cls === "user") log.scrollTop = log.scrollHeight;
+  return el;
+}
+
+function addActions(el, id, kind, text) {
+  const acts = document.createElement("div");
+  acts.className = "acts";
+  const btn = (label, title, fn) => {
+    const b = document.createElement("button");
+    b.textContent = label; b.title = title; b.onclick = fn; acts.appendChild(b);
+  };
+  btn("▶ 重播", "重新播放这段语音（不消耗 token）", () => api("replay", id));
+  if (kind === "explain") btn("再讲深一点", "换个角度、更深入地讲这一页", () => api("deeper"));
+  btn("↗ 侧边问", "就这条回答开一个侧边对话", () => openSide(text.split("⟦要点⟧")[0].trim().slice(0, 400)));
+  el.appendChild(acts);
+}
+
+const ui = {
+  onEvents(list) { for (const e of list) this.onEvent(e); },
+  onEvent(e) {
+    const pane = panes[e.pane === "side" ? "side" : "main"];
+    switch (e.type) {
+      case "status":
+        $("ipadDot").classList.toggle("on", !!e.ipad);
+        $("ipadText").textContent = e.ipad_text || (e.ipad ? "iPad 已连接" : "iPad 未连接");
+        $("indexText").textContent = e.index || "";
+        $("session").textContent = e.session || "";
+        $("usage").textContent = e.usage || "";
+        break;
+      case "state":
+        $("state").textContent = STATE_LABEL[e.state] || e.state;
+        if (e.text) $("subText").textContent = e.text;
+        if (e.state === "thinking" && $("sidePane").hidden) $("q").focus();
+        break;
+      case "subtitle":
+        $("subText").textContent = e.text;
+        break;
+      case "turn_start":
+        if (e.role === "user") { add(pane, "user", esc(e.text)); break; }
+        pane.cur = add(pane, "assistant", `<div class="label">${esc(e.label || "")}</div><div class="body"><span class="thinking">正在看</span></div>`);
+        pane.curBody = pane.cur.querySelector(".body");
+        pane.curText = ""; pane.curId = e.id; pane.curKind = e.kind;
+        break;
+      case "thinking":
+        if (pane.curBody && !pane.curText) pane.curBody.innerHTML = '<span class="thinking">思考中</span>';
+        break;
+      case "delta": {
+        if (!pane.curBody) break;
+        const log = pane.log;
+        const atBottom = log.scrollHeight - log.scrollTop - log.clientHeight < 60;
+        pane.curText += e.text;
+        pane.curBody.innerHTML = md(pane.curText);
+        if (atBottom) log.scrollTop = log.scrollHeight;
+        break;
+      }
+      case "turn_end":
+        if (pane.cur && e.usage) {
+          const u = e.usage, k = (n) => (n / 1000).toFixed(1) + "k";
+          const cost = e.cost != null ? ` · ≈$${e.cost.toFixed(3)}` : "";
+          const th = u.thinking ? `（思考 ${k(u.thinking)}）` : "";
+          pane.cur.insertAdjacentHTML("beforeend",
+            `<div class="meta">新输入 ${k(u.in + u.cache_write)} · 缓存读 ${k(u.cache_read)} · 输出 ${k(u.out)}${th}${cost}</div>`);
+          if (e.pane !== "side" && pane.curId != null) addActions(pane.cur, pane.curId, pane.curKind, pane.curText);
+        }
+        pane.cur = null; pane.curBody = null;
+        break;
+      case "info": add(pane, "info", esc(e.text)); break;
+      case "error": add(pane, "error", esc(e.text)); break;
+    }
+  },
+};
+window.ui = ui;
+
+// ---- 主输入 ----
+const q = $("q");
+function send() {
+  const text = q.value.trim();
+  if (!text) return;
+  q.value = ""; q.style.height = "auto";
+  api("send", text);
+}
+function bindEnter(el, fn) {
+  el.addEventListener("keydown", (ev) => {
+    if (ev.key === "Enter" && !ev.shiftKey && !ev.isComposing) { ev.preventDefault(); fn(); }
+  });
+  el.addEventListener("input", () => { el.style.height = "auto"; el.style.height = Math.min(el.scrollHeight, 140) + "px"; });
+}
+bindEnter(q, send);
+
+// ---- 侧边提问 ----
+let sideQuote = "", sideNew = true;
+const sq = $("sq");
+function openSide(quote) {
+  sideQuote = quote || "";
+  sideNew = true;  // 新话题：从主会话重新分叉
+  $("sideLog").innerHTML = "";
+  panes.side.cur = null; panes.side.curBody = null;
+  const box = $("sideQuoteBox");
+  box.hidden = !sideQuote;
+  box.textContent = sideQuote ? "「" + sideQuote + "」" : "";
+  if ($("sidePane").hidden) { $("sidePane").hidden = false; api("side_open"); }
+  hideChip();
+  setTimeout(() => sq.focus(), 50);
+}
+function closeSide() {
+  $("sidePane").hidden = true;
+  api("side_close");
+}
+function sendSide() {
+  const text = sq.value.trim();
+  if (!text) return;
+  sq.value = ""; sq.style.height = "auto";
+  api("side_send", text, sideQuote, sideNew);
+  sideNew = false;
+}
+bindEnter(sq, sendSide);
+
+// 选中回答里的文字 → 浮出「侧边提问」
+const chip = $("selChip");
+function hideChip() { chip.hidden = true; }
+document.addEventListener("mouseup", (ev) => {
+  if (ev.target === chip) return;
+  setTimeout(() => {
+    const sel = window.getSelection();
+    const text = sel ? sel.toString().trim() : "";
+    const node = sel && sel.anchorNode ? (sel.anchorNode.nodeType === 1 ? sel.anchorNode : sel.anchorNode.parentElement) : null;
+    if (!text || !node || !node.closest(".msg.assistant")) { hideChip(); return; }
+    const r = sel.getRangeAt(0).getBoundingClientRect();
+    chip.style.left = Math.max(8, Math.min(r.left, window.innerWidth - 110)) + "px";
+    chip.style.top = Math.min(r.bottom + 6, window.innerHeight - 34) + "px";
+    chip.hidden = false;
+    chip.onclick = () => openSide(text);
+  }, 0);
+});
+
+window.addEventListener("pywebviewready", async () => {
+  const snap = await api("snapshot");
+  if (snap) ui.onEvents(snap);
+  q.focus();
+});
+</script>
+</body>
+</html>
